@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hangout</title>
+<style>
+  :root { color-scheme: dark; --bg1:#1e1f22; --bg2:#2b2d31; --bg3:#313338; --text:#f2f3f5; --muted:#949ba4; --blurple:#5865f2; --green:#23a559; --red:#f23f42; font-family: "gg sans", "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg3); color:var(--text); height:100vh; height:100dvh; }
+  [hidden] { display:none !important; }
+  button, input, select { font:inherit; color:inherit; border:0; }
+  button { cursor:pointer; }
+  input, select { background:var(--bg1); border-radius:8px; padding:10px 12px; }
+  .avatar { width:var(--s,32px); height:var(--s,32px); border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:calc(var(--s,32px)*.45); color:#fff; flex:none; }
+
+  #join { height:100%; display:grid; place-items:center; background:var(--blurple); }
+  #join form { background:var(--bg3); padding:32px; border-radius:8px; width:min(400px,90vw); display:grid; gap:16px; text-align:center; }
+  #join h1 { margin:0; font-size:1.5rem; }
+  #join p { margin:0; color:var(--muted); }
+  .primary { background:var(--blurple); border-radius:8px; padding:11px; font-weight:600; }
+  .primary:hover { background:#4752c4; }
+
+  #app { height:100%; display:grid; grid-template-columns:240px minmax(0,1fr) 300px; grid-template-rows:minmax(0,1fr); }
+  @media (max-width:900px) { #app { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) 220px; } #side { display:none; } }
+  #side { background:var(--bg2); display:flex; flex-direction:column; min-height:0; }
+  #side h2 { margin:0; padding:14px 16px; font-size:1rem; border-bottom:1px solid var(--bg1); }
+  #side h3 { margin:16px 16px 6px; font-size:.75rem; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+  #members { list-style:none; margin:0; padding:0 8px; flex:1; overflow-y:auto; }
+  #members li { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:6px; color:var(--muted); }
+  #members li:hover { background:#35373c; color:var(--text); }
+  #members .avatar { box-shadow:0 0 0 2px transparent; }
+  .speaking .avatar { box-shadow:0 0 0 3px var(--green) !important; }
+  #members .icons { margin-left:auto; font-size:.8rem; }
+  #me { background:#232428; padding:8px; display:flex; align-items:center; gap:8px; }
+  #me strong { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; }
+
+  #main { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--bg1); }
+  #top { background:var(--bg3); padding:12px 16px; display:flex; align-items:center; gap:12px; box-shadow:0 1px 0 #0003; }
+  #top strong { margin-right:auto; }
+  #top button { background:var(--bg1); border-radius:8px; padding:8px 12px; }
+  #stage { flex:1; overflow-y:auto; padding:16px; display:grid; gap:12px; align-content:start; }
+  #screens { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(520px,100%),1fr)); }
+  figure { margin:0; position:relative; } figure video { width:100%; max-height:70vh; background:#000; border-radius:12px; display:block; }
+  figcaption { position:absolute; left:10px; bottom:10px; background:#000a; padding:3px 8px; border-radius:6px; font-size:.85rem; }
+  #tiles { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); }
+  .tile { background:var(--bg2); border-radius:12px; min-height:150px; padding:14px; display:grid; place-items:center; gap:8px; align-content:center; text-align:center; outline:3px solid transparent; }
+  .tile.speaking { outline-color:var(--green); }
+  .tile .name { font-weight:600; }
+  .tile .bar { display:flex; gap:8px; align-items:center; width:100%; justify-content:center; }
+  .tile input[type=range] { width:90px; padding:0; }
+  .tile button { background:var(--blurple); border-radius:6px; padding:6px 10px; font-size:.85rem; }
+  #controls { display:flex; justify-content:center; gap:12px; padding:14px; background:var(--bg3); }
+  .round { width:48px; height:48px; border-radius:50%; background:var(--bg2); font-size:1.2rem; display:grid; place-items:center; }
+  .round:hover { background:#4e5058; }
+  .round.on { background:var(--text); color:#111; }
+  .round.danger { background:var(--red); }
+  .round:disabled { opacity:.4; cursor:default; }
+
+  #chatpane { background:var(--bg3); display:flex; flex-direction:column; min-height:0; border-left:1px solid var(--bg1); }
+  #chatpane h2 { margin:0; padding:14px 16px; font-size:1rem; border-bottom:1px solid var(--bg1); }
+  #log { flex:1; overflow-y:auto; padding:12px 16px; overflow-wrap:anywhere; }
+  #log p { margin:0 0 8px; }
+  #chat { padding:12px; display:flex; } #text { flex:1; min-width:0; }
+  #status { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); background:#000c; padding:8px 14px; border-radius:8px; font-size:.9rem; }
+  #status:empty { display:none; }
+</style>
+</head>
+<body>
+<section id="join">
+  <form id="joinform">
+    <h1>Welcome to the hangout</h1>
+    <p>Pick a name, then join the voice room.</p>
+    <input id="name" placeholder="Your name" maxlength="20" required autocomplete="nickname">
+    <button class="primary">Join voice</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <aside id="side">
+    <h2>Our hangout</h2>
+    <h3>Voice channel</h3>
+    <ul id="members"></ul>
+    <div id="me"></div>
+  </aside>
+
+  <section id="main">
+    <div id="top">
+      <strong>🔊 voice room</strong>
+      <select id="quality" aria-label="Screen quality"><option value="1080">Screen 1080p</option><option value="720">Screen 720p</option></select>
+      <button id="copy">Copy invite link</button>
+    </div>
+    <div id="stage"><div id="screens"></div><div id="tiles"></div></div>
+    <div id="controls">
+      <button class="round" id="mute" title="Mute" aria-label="Mute">🎙️</button>
+      <button class="round" id="deafen" title="Deafen" aria-label="Deafen">🎧</button>
+      <button class="round" id="share" title="Share screen" aria-label="Share screen">🖥️</button>
+      <button class="round danger" id="leave" title="Leave" aria-label="Leave">📞</button>
+    </div>
+  </section>
+
+  <aside id="chatpane">
+    <h2>💬 text chat</h2>
+    <div id="log" aria-live="polite"></div>
+    <form id="chat"><input id="text" placeholder="Message" maxlength="500" autocomplete="off"></form>
+  </aside>
+</div>
+<p id="status" role="status"></p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const say = text => { $('status').textContent = text; clearTimeout(say.t); say.t = setTimeout(() => $('status').textContent = '', 4000); };
+const people = new Map();   // id -> { conn, name, muted, deaf, sharing, audio, mic, out, in, view, volume, level }
+let peer, room, myName, mic, screen, muted = false, deaf = false, noMic = false;
+
+const color = name => `hsl(${[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 55% 45%)`;
+function avatar(name, size) {
+  const a = document.createElement('div');
+  a.className = 'avatar';
+  a.style.cssText = `--s:${size}px;background:${color(name)}`;
+  a.textContent = (name[0] || '?').toUpperCase();
+  return a;
+}
+
+$('joinform').onsubmit = async e => {
+  e.preventDefault();
+  myName = $('name').value.trim();
+  if (!myName) return;
+  $('join').hidden = true;
+  $('app').hidden = false;
+  say('Joining…');
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    mic = new AudioContext().createMediaStreamDestination().stream;  // silent track, so you can still listen
+    noMic = muted = true;
+  }
+  mic.getAudioTracks()[0].enabled = !muted;
+  room = location.hash.slice(1);
+  peer = new Peer({ config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } });
+
+  peer.on('open', id => {
+    if (room) connect(room); else { room = id; history.replaceState(null, '', '#' + id); }
+    say(noMic ? 'Mic not available. You can still listen.' : 'You are in.');
+    render();
+  });
+  peer.on('connection', conn => setup(conn, false));
+  peer.on('call', call => {
+    const p = people.get(call.peer);
+    if (!p) return call.close();
+    if (call.metadata === 'mic') { p.mic = call; call.answer(mic); hear(p, call); }
+    else { p.in = call; call.answer(); call.on('stream', s => show(p, s)); }
+  });
+  peer.on('error', err => say('Problem: ' + err.type + '. Reload, or ask for a new link.'));
+  render();
+};
+
+function connect(id) {
+  if (id !== peer.id && !people.has(id)) setup(peer.connect(id, { reliable: true }), true);
+}
+
+function setup(conn, iStarted) {
+  const p = { conn, name: '…' };
+  people.set(conn.peer, p);
+  conn.on('open', () => {
+    conn.send({ t: 'state', ...myState() });
+    if (iStarted) { p.mic = peer.call(conn.peer, mic, { metadata: 'mic' }); hear(p, p.mic); }
+    else if (peer.id === room) conn.send({ t: 'roster', ids: [...people.keys()].filter(i => i !== conn.peer) });
+  });
+  conn.on('data', m => {
+    if (m.t === 'roster') m.ids.forEach(connect);
+    if (m.t === 'state') {
+      if (p.name === '…') say(m.name + ' joined.');
+      Object.assign(p, { name: m.name, muted: m.muted, deaf: m.deaf, sharing: m.sharing });
+      if (!m.sharing) unwatch(p);
+    }
+    if (m.t === 'chat') addMessage(p.name, m.text);
+    if (m.t === 'watch' && screen) sendScreen(p);
+    if (m.t === 'unwatch') { p.out?.close(); p.out = null; }
+    render();
+  });
+  conn.on('close', () => {
+    say(p.name + ' left.');
+    unwatch(p);
+    p.out?.close(); p.mic?.close(); p.audio?.pause();
+    people.delete(conn.peer);
+    render();
+  });
+}
+
+const myState = () => ({ name: myName, muted, deaf, sharing: !!screen });
+const tellAll = () => { people.forEach(p => p.conn.open && p.conn.send({ t: 'state', ...myState() })); render(); };
+
+function hear(p, call) {
+  call.on('stream', s => {
+    p.audio ??= new Audio();
+    p.audio.srcObject = s;
+    p.audio.volume = p.volume ?? 1;
+    p.audio.muted = deaf;
+    p.level = meter(s);
+    p.audio.play().catch(() => say('Click anywhere to hear your friends.'));
+  });
+}
+addEventListener('click', () => people.forEach(p => p.audio?.play().catch(() => {})));
+
+function render() {
+  const build = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const icons = x => (x.muted ? '🔇' : '') + (x.deaf ? '🎧' : '') + (x.sharing ? '🖥️' : '');
+  const everyone = [['me', { name: myName, muted, deaf, sharing: !!screen }, true], ...[...people].map(([id, p]) => [id, p, false])];
+
+  $('members').replaceChildren(...everyone.map(([id, x, self]) => {
+    const li = build('li', {}, avatar(x.name, 32), build('span', { textContent: x.name + (self ? ' (you)' : '') }), build('span', { className: 'icons', textContent: icons(x) }));
+    li.dataset.who = id;
+    return li;
+  }));
+
+  $('tiles').replaceChildren(...everyone.map(([id, x, self]) => {
+    const tile = build('div', { className: 'tile' }, avatar(x.name, 72), build('div', { className: 'name', textContent: x.name + (self ? ' (you)' : '') + ' ' + icons(x) }));
+    tile.dataset.who = id;
+    if (!self) {
+      const bar = build('div', { className: 'bar' });
+      const volume = build('input', { type: 'range', min: 0, max: 1, step: 0.05, value: x.volume ?? 1, title: 'Volume', ariaLabel: 'Volume for ' + x.name });
+      volume.oninput = () => { x.volume = +volume.value; if (x.audio) x.audio.volume = x.volume; };
+      bar.append('🔉', volume);
+      if (x.sharing) {
+        const b = build('button', { textContent: x.view ? 'Stop watching' : 'Watch screen', disabled: !!x.waiting });
+        b.onclick = () => {
+          if (x.view) { x.conn.send({ t: 'unwatch' }); unwatch(x); }
+          else { x.waiting = true; x.conn.send({ t: 'watch' }); }
+          render();
+        };
+        bar.append(b);
+      }
+      tile.append(bar);
+    }
+    return tile;
+  }));
+
+  $('me').replaceChildren(avatar(myName || '?', 32), build('strong', { textContent: myName }));
+  $('mute').classList.toggle('on', muted);
+  $('mute').textContent = muted ? '🔇' : '🎙️';
+  $('mute').disabled = noMic;
+  $('deafen').classList.toggle('on', deaf);
+  $('share').classList.toggle('on', !!screen);
+}
+
+let audioContext, myLevel;
+function meter(stream) {
+  audioContext ??= new AudioContext();
+  audioContext.resume();
+  const analyser = audioContext.createAnalyser();
+  audioContext.createMediaStreamSource(stream).connect(analyser);
+  const data = new Uint8Array(analyser.fftSize);
+  return () => { analyser.getByteTimeDomainData(data); return data.some(v => Math.abs(v - 128) > 8); };
+}
+setInterval(() => {
+  if (!mic) return;
+  myLevel ??= meter(mic);
+  document.querySelectorAll('[data-who]').forEach(node => {
+    const id = node.dataset.who;
+    const on = id === 'me' ? !muted && myLevel() : !!people.get(id) && !people.get(id).muted && !!people.get(id).level?.();
+    node.classList.toggle('speaking', on);
+  });
+}, 150);
+
+function addMessage(name, text) {
+  const line = document.createElement('p');
+  const who = document.createElement('strong');
+  who.textContent = name + ': ';
+  line.append(who, String(text));
+  $('log').append(line);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+$('chat').onsubmit = e => {
+  e.preventDefault();
+  const text = $('text').value.trim();
+  if (!text) return;
+  people.forEach(p => p.conn.open && p.conn.send({ t: 'chat', text }));
+  addMessage(myName, text);
+  $('text').value = '';
+};
+
+function show(p, stream) {
+  if (!p.view) {
+    p.view = document.createElement('figure');
+    p.view.innerHTML = '<video autoplay playsinline controls></video><figcaption></figcaption>';
+    $('screens').append(p.view);
+  }
+  p.view.querySelector('video').srcObject = stream;
+  p.view.querySelector('figcaption').textContent = p.name + '’s screen';
+  p.waiting = false;
+  render();
+}
+
+function unwatch(p) {
+  p.in?.close(); p.in = null;
+  p.view?.remove(); p.view = null;
+  p.waiting = false;
+}
+
+function sendScreen(p) {
+  p.out?.close();
+  p.out = peer.call(p.conn.peer, screen, { metadata: 'screen' });
+  const call = p.out;
+  call.peerConnection.addEventListener('connectionstatechange', () => tune(call));
+}
+
+function tune(call) {
+  if (call?.peerConnection?.connectionState !== 'connected') return;
+  const sender = call.peerConnection.getSenders().find(s => s.track?.kind === 'video');
+  const params = sender?.getParameters();
+  if (!params?.encodings?.length) return;
+  params.encodings[0].maxBitrate = $('quality').value === '1080' ? 10_000_000 : 4_000_000;
+  sender.setParameters(params).catch(console.warn);
+}
+
+const size = () => {
+  const height = +$('quality').value;
+  return { width: { ideal: height * 16 / 9 }, height: { ideal: height }, frameRate: { ideal: 60 } };
+};
+$('quality').onchange = () => {
+  screen?.getVideoTracks()[0].applyConstraints(size()).catch(console.warn);
+  people.forEach(p => tune(p.out));
+};
+
+function stopSharing() {
+  screen?.getTracks().forEach(t => t.stop());
+  screen = null;
+  people.forEach(p => { p.out?.close(); p.out = null; });
+  tellAll();
+}
+
+$('share').onclick = async () => {
+  if (screen) return stopSharing();
+  try {
+    screen = await navigator.mediaDevices.getDisplayMedia({ video: size(), audio: true });
+  } catch { return say('Screen share did not start.'); }
+  screen.getVideoTracks()[0].onended = stopSharing;
+  tellAll();
+};
+
+let mutedBeforeDeafen = false;
+$('mute').onclick = () => {
+  muted = !muted;
+  if (!muted && deaf) $('deafen').click();   // unmuting while deafened also undeafens, like Discord
+  mic.getAudioTracks()[0].enabled = !muted;
+  tellAll();
+};
+$('deafen').onclick = () => {
+  deaf = !deaf;
+  if (deaf) { mutedBeforeDeafen = muted; muted = true; } else if (!mutedBeforeDeafen && !noMic) muted = false;
+  mic.getAudioTracks()[0].enabled = !muted;
+  people.forEach(p => { if (p.audio) p.audio.muted = deaf; });
+  tellAll();
+};
+$('copy').onclick = () => navigator.clipboard.writeText(location.href.split('#')[0] + '#' + room)
+  .then(() => say('Invite link copied.'));
+$('leave').onclick = () => {
+  peer?.destroy();
+  mic?.getTracks().forEach(t => t.stop());
+  screen?.getTracks().forEach(t => t.stop());
+  location.href = location.pathname;
+};
+</script>
+</body>
+</html>
