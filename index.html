@@ -786,7 +786,7 @@ async function loadAI(mode, ctx) {
       const failed = [], realFetch = window.fetch;
       window.fetch = dfnFetch(realFetch, failed);
       try {
-        const core = new Core({ sampleRate: 48000, noiseReductionLevel: +(prefs.dfnLevel || 72) });
+        const core = new Core({ sampleRate: 48000, noiseReductionLevel: +(prefs.dfnLevel || 55) });
         await core.initialize();
         if (typeof core.createAudioWorkletNode !== 'function') throw new Error('library has no createAudioWorkletNode');
         const node = await core.createAudioWorkletNode(ctx);
@@ -914,7 +914,8 @@ async function setupMic() {
   micAnalyser = audioContext.createAnalyser(); micAnalyser.fftSize = 1024;
   micData = new Float32Array(micAnalyser.fftSize);
   fxIn = audioContext.createGain(); fxOut = audioContext.createGain();
-  lowCut.connect(compressor); compressor.connect(analyser); const look = audioContext.createDelay(0.2); look.delayTime.value = 0.04; compressor.connect(look); look.connect(fxIn);   // look-ahead for the gate fxOut.connect(gate); gate.connect(muteGain); muteGain.connect(dest);
+  lowCut.connect(compressor); compressor.connect(analyser); const look = audioContext.createDelay(0.2); look.delayTime.value = 0.04; compressor.connect(look); look.connect(fxIn);   // look-ahead for the gate
+  fxOut.connect(gate); gate.connect(muteGain); muteGain.connect(dest);
   $('fx').value = ['none', 'robot', 'echo', 'radio'].includes(prefs.fx) ? prefs.fx : 'none'; setFx($('fx').value);
   mic = dest.stream;
   $('nc').value = ['ai2', 'ai', 'std', 'off'].includes(prefs.nc) ? prefs.nc : 'ai2';
@@ -1146,6 +1147,7 @@ function setup(conn, iStarted) {
       }
       p.authed = true; onAuthed(); return;
     }
+    if (m.t.startsWith('nx-')) { if (conn.peer === room && !isAdmin) window.nxMessage?.(m); return; }
     if (m.t === 'admin') {
       if (conn.peer !== room || isAdmin) return;
       if (m.a === 'kick') return leaveNow('You were removed from the room by the admin.');
@@ -2270,6 +2272,92 @@ document.addEventListener('pointerdown',e=>{if(set?.open&&!set.contains(e.target
 addEventListener('keydown',e=>{if(e.key==='Escape'&&set?.open){set.open=false}});
 // mouse wheel scrolls the quick replies sideways
 $('nxquick')?.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.currentTarget.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
+})();
+</script>
+<style>
+/* settings: only a floating close button, no title bar */
+#settings .menu{padding-top:56px!important}
+.nxmenuhead{position:sticky!important;top:8px!important;height:0;margin:-44px 0 32px!important;padding:0!important;background:none!important;border:0!important;justify-content:flex-end!important;overflow:visible}
+.nxmenuhead b{display:none}
+#nxsetclose{background:var(--card2)!important;box-shadow:0 4px 16px #000a}
+/* command palette close */
+#nxpalx{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:8px;background:var(--card2);border:1px solid var(--line)}
+#nxpalx:hover{border-color:var(--volt)}#nxpal input{padding-right:52px!important}
+#nxpal kbd:empty{display:none}
+/* confirm dialog */
+#nxconfirm{top:50%;left:50%;transform:translate(-50%,-50%);width:min(380px,92vw);padding:20px;display:grid;gap:12px;z-index:320}
+#nxconfirm p{margin:0;color:var(--muted)}
+#nxconfirm .nxbtnrow{display:flex;gap:8px;justify-content:flex-end}
+#nxconfirm button{padding:10px 16px;border-radius:8px;background:var(--card2);border:1px solid var(--line);font-weight:700}
+#nxconfirm .nxdanger{background:var(--red,#ff4d6d);color:#fff;border:0}
+/* self-destruct */
+#nxdoom{position:fixed;inset:0;z-index:500;display:grid;pointer-events:all}
+#nxdoom i{display:block;position:relative;border:1px solid transparent}
+#nxdoom i.crack{border-color:var(--volt);box-shadow:inset 0 0 18px var(--volt)}
+#nxdoom i.gone{background:#000;border-color:#000;transition:background .25s}
+#nxdoom i.gone::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,var(--card2),var(--card));border:1px solid var(--volt);animation:nxfall .9s ease-in forwards}
+@keyframes nxfall{to{transform:translateY(60vh) rotate(var(--r,25deg)) scale(.6);opacity:0}}
+#nxdoomtxt{position:fixed;inset:0;z-index:501;display:grid;place-content:center;text-align:center;pointer-events:none;text-shadow:0 0 20px var(--red,#ff4d6d)}
+#nxdoomtxt b{font-size:clamp(2.5rem,9vw,6rem);color:var(--red,#ff4d6d);line-height:1}
+#nxdoomtxt span{font-size:1.1rem;color:var(--text)}
+body.nxshake #app{animation:nxshake .12s linear infinite}
+@keyframes nxshake{25%{transform:translate(3px,-2px)}50%{transform:translate(-3px,2px)}75%{transform:translate(2px,3px)}}
+@media(prefers-reduced-motion:reduce){body.nxshake #app{animation:none}#nxdoom i.gone::after{animation:none;opacity:0}}
+</style>
+<div id="nxconfirm" class="nxpanel" hidden role="dialog" aria-label="Destroy room"><b>Destroy this room?</b><p>Everyone sees the room break apart, then gets removed. The invite link stops working for good.</p><div class="nxbtnrow"><button type="button" id="nxcno">Cancel</button><button type="button" id="nxcyes" class="nxdanger">Destroy room</button></div></div>
+<script>
+(()=>{const $=id=>document.getElementById(id),toast=m=>typeof say==='function'&&say(m);
+const deadKey='orbit.dead',dead=()=>{try{return JSON.parse(localStorage.getItem(deadKey)||'[]')}catch{return[]}},
+ markDead=id=>{try{localStorage.setItem(deadKey,JSON.stringify([...new Set([id,...dead()])].slice(0,50)))}catch{}};
+const sendAll=m=>people.forEach(p=>{if(p.authed&&p.conn.open)try{p.conn.send(m)}catch{}});
+let heir=null,handed=false,had=false,missing=0,dying=false;
+// ---- admin handoff ----
+function become(){if(isAdmin||leaving||dying)return;isAdmin=true;heir=null;tab.set('orbit-admin',room);
+ document.querySelectorAll('.admin-only').forEach(e=>e.hidden=false);history.replaceState(null,'','#'+room);
+ const old=peer;people.forEach((p,id)=>removePerson(id,p,true));startPeer();try{old.destroy()}catch{}
+ activity('👑 The admin left, so you are the admin now. The invite link still works.');}
+function handOff(){if(!isAdmin||handed)return false;const h=[...people].filter(([,p])=>p.authed).sort((a,b)=>a[1].joined-b[1].joined)[0];
+ if(!h){markDead(room);return false}handed=true;sendAll({t:'nx-handoff',to:h[0],name:h[1].name});return true}
+$('leave').addEventListener('click',e=>{if(!isAdmin||handed||dying)return;if(handOff()){e.stopImmediatePropagation();setTimeout(()=>leaveNow(),500)}},true);
+addEventListener('pagehide',()=>{if(!dying&&!leaving)handOff()});
+setInterval(()=>{if(leaving||dying||!peer||isAdmin||$('app').hidden)return;
+ if(people.get(room)?.authed){had=true;missing=0;return}if(!had)return;missing+=3;
+ if(missing%6===0)try{connect(room)}catch{}
+ const ids=[peer.id,...[...people].filter(([i,p])=>p.authed&&i!==room).map(([i])=>i)].sort();
+ if((heir===peer.id&&missing>=3)||(missing>=15&&!heir&&ids[0]===peer.id)||(missing>=30&&ids[0]===peer.id))become();},3000);
+// ---- self-destruct ----
+function doom(){if(dying)return;dying=true;$('nxconfirm').hidden=true;document.querySelectorAll('.nxpanel:not(#nxhud):not(#nxcap)').forEach(p=>p.hidden=true);
+ const cols=innerWidth<720?6:12,rows=Math.ceil(cols*innerHeight/innerWidth),n=cols*rows,d=document.createElement('div');d.id='nxdoom';
+ d.style.gridTemplate=`repeat(${rows},1fr)/repeat(${cols},1fr)`;d.innerHTML='<i></i>'.repeat(n);document.body.append(d);
+ d.insertAdjacentHTML('afterend','<div id="nxdoomtxt" role="alert"><b id="nxdoomn">5</b><span>Room self-destructing</span></div>');
+ document.body.classList.add('nxshake');const order=[...d.children].sort(()=>Math.random()-.5),step=4200/n;
+ order.forEach((b,i)=>{b.style.setProperty('--r',(Math.random()*80-40)+'deg');setTimeout(()=>b.classList.add('crack'),i*step);setTimeout(()=>b.classList.replace('crack','gone'),i*step+180)});
+ let c=5;const t=setInterval(()=>{c--;$('nxdoomn').textContent=c>0?c:'💥';if(c<=0){clearInterval(t)}},1000);
+ try{typeof blip==='function'&&blip([220,180,140,100])}catch{}
+ setTimeout(()=>{markDead(room);leaveNow('💥 The room was destroyed. Its invite link no longer works.')},5600);}
+window.nxDestroy=()=>{if(!isAdmin)return toast('Only the admin can destroy the room');$('nxconfirm').hidden=false;$('nxcno').focus()};
+$('nxcno').onclick=()=>$('nxconfirm').hidden=true;
+$('nxcyes').onclick=()=>{sendAll({t:'nx-destroy'});doom()};
+window.nxMessage=m=>{if(m.t==='nx-destroy')doom();else if(m.t==='nx-handoff'){heir=m.to;activity(m.to===peer.id?'👑 The admin left and made you the admin.':'👑 The admin left. '+String(m.name||'Someone').slice(0,30)+' is the admin now.',false);if(m.to===peer.id)setTimeout(become,600)}};
+$('dock')?.insertAdjacentHTML('beforeend','<button class="round admin-only" id="nxboom" title="Destroy room" aria-label="Destroy room"><span class="ico">💥</span></button>');
+$('nxboom').hidden=true;$('nxboom').onclick=nxDestroy;setInterval(()=>{$('nxboom').hidden=!isAdmin||$('app').hidden},1000);
+(window.nxExtra||(window.nxExtra=[])).push(['Destroy room (admin)','',nxDestroy]);
+// dead invite links say so instead of hanging
+const isDeadText=t=>dead().some(id=>t&&t.includes(id));
+if(isDeadText(location.hash)){history.replaceState(null,'',location.pathname);setTimeout(()=>toast('That room was destroyed. Ask for a new invite.'),600)}
+$('enter')?.addEventListener('click',e=>{if(isDeadText($('code')?.value)&&!$('code').closest('[hidden]')){e.preventDefault();e.stopImmediatePropagation();const l=$('loginerr');if(l){l.hidden=false;l.textContent='That room was destroyed. Ask for a new invite.'}}},true);
+// clear a stale "Away" status after joining
+$('enter')?.addEventListener('click',()=>setTimeout(()=>{const s=$('mystatus');if(s&&s.value==='💤 Away'){s.value='';s.dispatchEvent(new Event('change'))}},2500));
+// ---- panels: one at a time, close by tapping outside ----
+const set=$('settings'),cp=$('chatpane'),pal=$('nxpal'),chatOpen=()=>cp.classList.contains('open');
+set.addEventListener('toggle',()=>{if(set.open){if(chatOpen())setChatOpen(false);pal.hidden=true}});
+new MutationObserver(()=>{if(chatOpen()){set.open=false;pal.hidden=true}}).observe(cp,{attributes:true,attributeFilter:['class']});
+pal.insertAdjacentHTML('afterbegin','<button type="button" id="nxpalx" aria-label="Close command palette">✕</button>');$('nxpalx').onclick=()=>pal.hidden=true;
+new MutationObserver(()=>{if(!pal.hidden){set.open=false;if(chatOpen())setChatOpen(false)}}).observe(pal,{attributes:true,attributeFilter:['hidden']});
+document.addEventListener('pointerdown',e=>{const t=e.target;
+ if(chatOpen()&&!cp.contains(t)&&!$('chatbtn').contains(t)&&!t.closest('#settings,.nxpanel'))setChatOpen(false);
+ if(!pal.hidden&&!pal.contains(t)&&!t.closest('#nxpalbtn,#nxdock'))pal.hidden=true;
+ if(!$('nxconfirm').hidden&&!$('nxconfirm').contains(t)&&!t.closest('#nxboom'))$('nxconfirm').hidden=true;});
 })();
 </script>
 </body>
