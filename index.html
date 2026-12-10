@@ -878,14 +878,15 @@ function makeGate(analyser, gateNode, ctx, getMode) {
       let sp = 0, all = 0;
       for (let i = 2; i < spec.length; i++) { const pw = Math.pow(10, spec[i] / 10), f = i * hz; if (f > 12000) break; all += pw; if (f >= 200 && f <= 4500) sp += pw; }
       spFloor = sp < spFloor ? Math.max(sp, 1e-14) : spFloor * 1.002;
-      const voiced = rms > 0.003 && all > 0 && sp / all > 0.22 && sp > spFloor * 2.5;
-      if (myVoice === 0) myVoice = 0.05;
-      if (voiced && rms > myVoice * 0.5) myVoice = myVoice * 0.97 + rms * 0.03;      // only your strong speech teaches it
-      else myVoice = Math.max(0.012, myVoice * 0.99998);                            // forgets very slowly (minutes)
-      const wasOpen = Date.now() < hold;
-      // Hysteresis: opening needs near-mic loudness; once open, soft word endings and breaths keep it open.
-      if (voiced && rms > myVoice * (wasOpen ? 0.08 : 0.22)) hold = Date.now() + 900;
-      else if (wasOpen && rms > myVoice * 0.1) hold = Math.max(hold, Date.now() + 400);   // "s", "t", "f" are not speech-shaped
+      const voiced = rms > 0.0015 && all > 0 && sp / all > 0.22 && sp > spFloor * 2.5;
+      // Learn YOUR level from the loudest speech it hears: rises fast, falls slowly. No fixed starting level,
+      // so quiet mics and loud mics both work. A headset wearer is always the loudest voice at their own mic.
+      const loudEnough = voiced && rms > floor * 4;
+      if (loudEnough && rms > myVoice) myVoice = myVoice === 0 ? rms : myVoice * 0.8 + rms * 0.2;
+      else myVoice *= 0.9997;                                                         // halves in about a minute of silence
+      const wasOpen = now < hold;
+      if (loudEnough && rms > myVoice * (wasOpen ? 0.12 : 0.25)) hold = now + 900;
+      else if (wasOpen && rms > Math.max(floor * 2.5, myVoice * 0.08)) hold = Math.max(hold, now + 400);   // soft word endings
       const open = Date.now() < hold;
       gateNode.gain.setTargetAtTime(open ? 1 : 0.1, ctx.currentTime, open ? 0.005 : 0.25);   // closed = much quieter, never fully silent
     } else {
@@ -939,8 +940,8 @@ async function setupMic() {
     $('micmeter').value = Math.min(0.25, inRms);
     // Track the room noise floor; when speech is clearly above it, steer the level toward about -23 dBFS (max +24 dB).
     rawFloor = inRms < rawFloor ? inRms : rawFloor * 1.0004 + 1e-7;
-    if (inRms > Math.max(0.008, rawFloor * 4)) {
-      const want = Math.min($('noise').value === 'voice' ? 2.5 : 6, Math.max(1, 0.07 / inRms));
+    if (inRms > Math.max(0.006, rawFloor * 3)) {
+      const want = Math.min(16, Math.max(1, 0.07 / inRms));
       preGain.gain.setTargetAtTime(want, audioContext.currentTime, want < preGain.gain.value ? 0.15 : 0.6);
     }
   }, 25);
