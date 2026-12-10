@@ -2327,14 +2327,50 @@ setInterval(()=>{if(leaving||dying||!peer||isAdmin||$('app').hidden)return;
  if((heir===peer.id&&missing>=3)||(missing>=15&&!heir&&ids[0]===peer.id)||(missing>=30&&ids[0]===peer.id))become();},3000);
 // ---- self-destruct ----
 function doom(){if(dying)return;dying=true;$('nxconfirm').hidden=true;document.querySelectorAll('.nxpanel:not(#nxhud):not(#nxcap)').forEach(p=>p.hidden=true);
- const cols=innerWidth<720?6:12,rows=Math.ceil(cols*innerHeight/innerWidth),n=cols*rows,d=document.createElement('div');d.id='nxdoom';
- d.style.gridTemplate=`repeat(${rows},1fr)/repeat(${cols},1fr)`;d.innerHTML='<i></i>'.repeat(n);document.body.append(d);
- d.insertAdjacentHTML('afterend','<div id="nxdoomtxt" role="alert"><b id="nxdoomn">5</b><span>Room self-destructing</span></div>');
- document.body.classList.add('nxshake');const order=[...d.children].sort(()=>Math.random()-.5),step=4200/n;
- order.forEach((b,i)=>{b.style.setProperty('--r',(Math.random()*80-40)+'deg');setTimeout(()=>b.classList.add('crack'),i*step);setTimeout(()=>b.classList.replace('crack','gone'),i*step+180)});
- let c=5;const t=setInterval(()=>{c--;$('nxdoomn').textContent=c>0?c:'💥';if(c<=0){clearInterval(t)}},1000);
- try{typeof blip==='function'&&blip([220,180,140,100])}catch{}
- setTimeout(()=>{markDead(room);leaveNow('💥 The room was destroyed. Its invite link no longer works.')},5600);}
+ try{setChatOpen(false)}catch{}$('settings').open=false;
+ const W=innerWidth,H=innerHeight,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ // ---- sound engine ----
+ let ac;try{ac=new AudioContext();ac.resume()}catch{}const out=ac&&ac.createGain();if(out){out.gain.value=.6;out.connect(ac.destination)}
+ const noise=(dur)=>{const b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=ac.createBufferSource();s.buffer=b;return s};
+ const env=(node,t,peak,dec)=>{const g=ac.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(peak,t+.005);g.gain.exponentialRampToValueAtTime(.0001,t+dec);node.connect(g).connect(out);return g};
+ const sfx={
+  beep(f){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator();o.type='square';o.frequency.value=f;env(o,t,.12,.25);o.start(t);o.stop(t+.3)},
+  crack(){if(!ac)return;const t=ac.currentTime,s=noise(.15),f=ac.createBiquadFilter();f.type='highpass';f.frequency.value=1800+Math.random()*2500;s.connect(f);env(f,t,.5,.09+Math.random()*.06);s.start(t)},
+  clink(){if(!ac)return;const t=ac.currentTime,s=noise(.2),f=ac.createBiquadFilter();f.type='bandpass';f.Q.value=8;f.frequency.value=900+Math.random()*3500;s.connect(f);env(f,t,.35,.12+Math.random()*.15);s.start(t)},
+  rumble(dur){if(!ac)return;const t=ac.currentTime,s=noise(dur),f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=120;s.connect(f);const g=ac.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+dur*.8);g.gain.linearRampToValueAtTime(0,t+dur);f.connect(g).connect(out);s.start(t)},
+  boom(){if(!ac)return;const t=ac.currentTime,s=noise(2.5),f=ac.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(3000,t);f.frequency.exponentialRampToValueAtTime(60,t+1.8);s.connect(f);env(f,t,1,2.2);s.start(t);
+   const o=ac.createOscillator();o.frequency.setValueAtTime(90,t);o.frequency.exponentialRampToValueAtTime(28,t+1.2);env(o,t,.9,1.4);o.start(t);o.stop(t+1.5)}};
+ // ---- overlay: void, cracks, countdown ----
+ const box=document.createElement('div');box.id='nxdoom';document.body.append(box);
+ box.innerHTML=`<svg id="nxcracks" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"></svg><div id="nxdoomtxt" role="alert"><b id="nxdoomn">5</b><span>Room self-destructing</span></div>`;
+ const svg=$('nxcracks'),hits=[[W*.3,H*.4],[W*.72,H*.35],[W*.5,H*.75]];
+ const crackFrom=([x,y])=>{for(let k=0;k<6;k++){let a=Math.random()*6.28,px=x,py=y,d=`M${px} ${py}`;const len=60+Math.random()*Math.max(W,H)*.35;
+  for(let l=0;l<len;l+=25){a+=(Math.random()-.5)*.7;px+=Math.cos(a)*25;py+=Math.sin(a)*25;d+=` L${px|0} ${py|0}`}
+  const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);p.style.setProperty('--len',len*1.2);svg.append(p)}sfx.crack();sfx.crack()};
+ document.body.classList.add('nxshake','nxshake1');
+ let c=5;sfx.beep(880);const tick=setInterval(()=>{c--;if(c>0){$('nxdoomn').textContent=c;sfx.beep(c%2?880:660)}else clearInterval(tick)},700);
+ hits.forEach((h,i)=>setTimeout(()=>crackFrom(h),900+i*700));setTimeout(()=>{sfx.rumble(1.6);document.body.classList.add('nxshake2')},1600);
+ // ---- shatter: the real screen splits into jittered triangle shards ----
+ setTimeout(()=>{const app=$('app'),cols=W<720?5:8,rows=Math.round(cols*H/W)+1,P=[];
+  for(let j=0;j<=rows;j++){P[j]=[];for(let i=0;i<=cols;i++){const e=i===0||j===0||i===cols||j===rows;P[j][i]=[(i/cols)*W+(e?0:(Math.random()-.5)*W/cols*.7),(j/rows)*H+(e?0:(Math.random()-.5)*H/rows*.7)]}}
+  const tris=[];for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){const a=P[j][i],b=P[j][i+1],d=P[j+1][i],e=P[j+1][i+1];(i+j)%2?tris.push([a,b,e],[a,e,d]):tris.push([a,b,d],[b,e,d])}
+  const snap=app.cloneNode(true);snap.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));snap.removeAttribute('id');snap.querySelectorAll('video,canvas,iframe,audio').forEach(n=>n.replaceWith(Object.assign(document.createElement('div'),{style:'background:#000;width:100%;height:100%'})));
+  const shards=tris.map(t=>{const s=document.createElement('div');s.className='nxshard';s.style.clipPath=`polygon(${t.map(p=>`${p[0]|0}px ${p[1]|0}px`).join(',')})`;s.append(snap.cloneNode(true));box.insertBefore(s,svg);
+   const cx=(t[0][0]+t[1][0]+t[2][0])/3,cy=(t[0][1]+t[1][1]+t[2][1])/3,near=Math.min(...hits.map(([x,y])=>Math.hypot(cx-x,cy-y)));
+   return{s,cx,cy,delay:near/Math.hypot(W,H)*2200+Math.random()*250,x:0,y:0,r:0,vx:(Math.random()-.5)*4,vy:-Math.random()*4,vr:(Math.random()-.5)*8,go:false}});
+  app.style.visibility='hidden';box.classList.add('broken');sfx.boom();document.body.classList.replace('nxshake2','nxshake3');
+  const t0=performance.now();let clinks=0;
+  const frame=now=>{const t=now-t0;let alive=0;
+   for(const p of shards){if(t<p.delay){alive++;continue}
+    if(!p.go){p.go=true;if(clinks++%3===0)sfx.clink();for(let k=0;k<3;k++)dust(p.cx,p.cy)}
+    p.vy+=.55;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;
+    if(p.y<H+200){alive++;p.s.style.transform=reduce?'':`translate(${p.x}px,${p.y}px) rotate(${p.r}deg)`;p.s.style.transformOrigin=`${p.cx}px ${p.cy}px`;if(reduce)p.s.style.opacity=0}else p.s.remove()}
+   if(alive&&t<5000)requestAnimationFrame(frame);else{shards.forEach(p=>p.s.remove());finale()}};
+  requestAnimationFrame(frame)},3500);
+ function dust(x,y){const d=document.createElement('i');d.className='nxdust';d.style.left=x+'px';d.style.top=y+'px';d.style.setProperty('--dx',(Math.random()-.5)*160+'px');d.style.setProperty('--dy',Math.random()*-120+'px');box.append(d);setTimeout(()=>d.remove(),1200)}
+ function finale(){document.body.classList.remove('nxshake','nxshake1','nxshake2','nxshake3');$('nxdoomn').textContent='💥';$('nxdoomtxt').querySelector('span').textContent='Room destroyed';svg.remove();
+  setTimeout(()=>{markDead(room);leaveNow('💥 The room was destroyed. Its invite link no longer works.')},1600)}
+}
 window.nxDestroy=()=>{if(!isAdmin)return toast('Only the admin can destroy the room');$('nxconfirm').hidden=false;$('nxcno').focus()};
 $('nxcno').onclick=()=>$('nxconfirm').hidden=true;
 $('nxcyes').onclick=()=>{sendAll({t:'nx-destroy'});doom()};
@@ -2360,5 +2396,22 @@ document.addEventListener('pointerdown',e=>{const t=e.target;
  if(!$('nxconfirm').hidden&&!$('nxconfirm').contains(t)&&!t.closest('#nxboom'))$('nxconfirm').hidden=true;});
 })();
 </script>
+<style>
+#nxdoom{position:fixed;inset:0;z-index:500;pointer-events:all;overflow:hidden}
+#nxdoom.broken{background:radial-gradient(circle at 50% 55%,#3a0008 0,#000 70%)}
+.nxshard{position:absolute;inset:0;will-change:transform;filter:drop-shadow(0 0 2px var(--volt))}
+.nxshard>*{position:absolute!important;inset:0!important;visibility:visible!important;background:var(--bg);pointer-events:none}
+#nxcracks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#nxcracks path{fill:none;stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 4px var(--volt)) drop-shadow(0 0 10px var(--volt));stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:nxdraw .35s ease-out forwards}
+@keyframes nxdraw{to{stroke-dashoffset:0}}
+.nxdust{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--volt);box-shadow:0 0 6px var(--volt);animation:nxdust 1.1s ease-out forwards}
+@keyframes nxdust{to{transform:translate(var(--dx),var(--dy));opacity:0}}
+#nxdoomtxt{position:absolute;inset:0;z-index:3}
+body.nxshake1 #app{animation:nxshake .14s linear infinite}
+body.nxshake2 #app,body.nxshake2 #nxcracks{animation:nxshakeb .09s linear infinite}
+body.nxshake3 #nxdoom{animation:nxshakeb .07s linear 8}
+@keyframes nxshakeb{25%{transform:translate(7px,-5px)}50%{transform:translate(-6px,5px)}75%{transform:translate(5px,7px)}}
+@media(prefers-reduced-motion:reduce){body.nxshake1 #app,body.nxshake2 #app,body.nxshake2 #nxcracks,body.nxshake3 #nxdoom{animation:none}}
+</style>
 </body>
 </html>
