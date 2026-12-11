@@ -2,5 +2,5 @@
   "name": "ss-test",
   "compatibility_date": "2025-01-01",
   "main": "worker.js",
-  "assets": { "directory": "./site", "run_worker_first": true }
+  "assets": { "directory": "./" }
 }
