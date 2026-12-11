@@ -1,0 +1,10 @@
+# Keep backend code, config and docs out of the public static assets.
+worker.js
+orbit-room-worker.js
+wrangler.jsonc
+wrangler.toml
+functions/
+ORBIT-CLOUDFLARE-SETUP.md
+.assetsignore
+.git/
+.gitignore
